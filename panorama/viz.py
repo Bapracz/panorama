@@ -23,3 +23,20 @@ def draw_matches(img1: np.ndarray, pts1: np.ndarray, img2: np.ndarray, pts2: np.
         cv2.circle(canvas, p1, 3, color, 1, cv2.LINE_AA)
         cv2.circle(canvas, p2, 3, color, 1, cv2.LINE_AA)
     return canvas
+
+
+def draw_seams(img: np.ndarray, labels: np.ndarray) -> np.ndarray:
+    edge = np.zeros(labels.shape, bool)
+    edge[:, 1:] |= (labels[:, 1:] != labels[:, :-1]) & (labels[:, 1:] >= 0) & (labels[:, :-1] >= 0)
+    edge[1:, :] |= (labels[1:, :] != labels[:-1, :]) & (labels[1:, :] >= 0) & (labels[:-1, :] >= 0)
+    edge = cv2.dilate(edge.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    out = img.copy()
+    out[edge] = (0, 0, 255)
+    return out
+
+
+def color_labels(labels: np.ndarray, seed: int = 0) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    palette = rng.integers(60, 256, (int(labels.max()) + 2, 3)).astype(np.uint8)
+    palette[0] = 0
+    return palette[labels + 1]

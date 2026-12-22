@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 import streamlit as st
 
-from panorama import blending, exposure, features, homography, layout, loading, matching, viz, warping
+from panorama import blending, exposure, features, homography, layout, loading, matching, seams, viz, warping
 
 MAX_CANVAS_PIXELS = 40_000_000
 STATS_PIXELS = 1_000_000
@@ -34,10 +34,20 @@ def match_pair(img1: np.ndarray, img2: np.ndarray, ratio: float, use_cross_check
     return H, int(inliers.sum()), len(matches)
 
 
-def warped_layers(images, homographies, gains, size):
+def warped_images(images, homographies, gains, size):
     for img, H, gain in zip(images, homographies, gains):
         warped, mask = warping.warp(img, H, size)
-        yield exposure.apply_gain(warped, gain), blending.feather_weights(H, img.shape, size, mask)
+        yield exposure.apply_gain(warped, gain), mask
+
+
+def feather_layers(images, homographies, gains, size):
+    for (warped, mask), img, H in zip(warped_images(images, homographies, gains, size), images, homographies):
+        yield warped, blending.feather_weights(H, img.shape, size, mask)
+
+
+def multiband_layers(images, homographies, gains, size, seam_map):
+    for k, (warped, mask) in enumerate(warped_images(images, homographies, gains, size)):
+        yield warped, mask, seam_map == k
 
 
 def exposure_gains(images, homographies, size):
@@ -75,7 +85,7 @@ def show_full_panorama(images: list[np.ndarray], labels: list[str]) -> None:
     reference = auto if choice is None else choice
 
     to_ref = layout.chain_homographies(neighbours, {p: results[p][0] for p in linked}, reference)
-    used = [i for i in sorted(to_ref) if layout.is_projectable(to_ref[i], images[i].shape)]
+    used = [i for i in to_ref if layout.is_projectable(to_ref[i], images[i].shape)]
     unlinked = [labels[i] for i in range(len(images)) if i not in to_ref]
     too_wide = [labels[i] for i in sorted(to_ref) if i not in used]
     if unlinked:
@@ -101,9 +111,25 @@ def show_full_panorama(images: list[np.ndarray], labels: list[str]) -> None:
         st.dataframe([{"Image": labels[i], "Blue": round(g[0], 3), "Green": round(g[1], 3), "Red": round(g[2], 3)}
                       for i, g in zip(used, gains)])
 
-    layers = warped_layers(used_images, used_homographies, gains, size)
-    st.image(blending.feather_blend(layers, size), channels="BGR",
-             caption=f"{len(used)} of {len(images)} images, {size[0]}×{size[1]}, reference {labels[reference]}")
+    t0 = time.perf_counter()
+    if blend_mode == "Feather":
+        result = blending.feather_blend(feather_layers(used_images, used_homographies, gains, size), size)
+    else:
+        seam_map, result = seams.seam_labels(warped_images(used_images, used_homographies, gains, size), size)
+        if blend_mode == "Seam + Laplacian":
+            result = blending.multiband_blend(
+                multiband_layers(used_images, used_homographies, gains, size, seam_map), size, pyramid_levels)
+    elapsed = time.perf_counter() - t0
+
+    st.image(result, channels="BGR",
+             caption=f"{len(used)} of {len(images)} images, {size[0]}×{size[1]}, reference {labels[reference]}, "
+                     f"{blend_mode.lower()} in {elapsed:.1f} s")
+
+    if blend_mode != "Feather":
+        with st.expander("Seams"):
+            c1, c2 = st.columns(2)
+            c1.image(viz.color_labels(seam_map), caption="Which image each pixel comes from")
+            c2.image(viz.draw_seams(result, seam_map), channels="BGR", caption="Seams in red")
 
 
 working_resolution = st.sidebar.slider(
@@ -115,6 +141,8 @@ use_exposure = st.sidebar.checkbox("Exposure correction", value=True)
 gain_prior = st.sidebar.slider("Gain prior σg (lower = gains stay closer to 1)", min_value=0.05, max_value=1.0,
                                value=0.3, step=0.05)
 ransac_threshold = st.sidebar.slider("RANSAC threshold (px)", min_value=1.0, max_value=10.0, value=3.0, step=0.5)
+blend_mode = st.sidebar.radio("Blending", ["Seam + Laplacian", "Seam only", "Feather"])
+pyramid_levels = st.sidebar.slider("Pyramid levels", min_value=1, max_value=8, value=5)
 
 uploaded_files = st.file_uploader("Upload images", accept_multiple_files=True, type=["jpg", "jpeg", "png"])
 
