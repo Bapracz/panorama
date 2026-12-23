@@ -32,12 +32,21 @@ def solve_gains(counts: np.ndarray, means: np.ndarray, sigma_n: float = 10.0,
     return gains
 
 
-def overlap_error(counts: np.ndarray, means: np.ndarray, gains: np.ndarray) -> float:
-    corrected = means * gains[:, None, :]
-    diff = np.abs(corrected - corrected.transpose(1, 0, 2)).mean(axis=2)
-    total = counts.sum()
-    return float((counts * diff).sum() / total) if total > 0 else 0.0
-
-
 def apply_gain(img: np.ndarray, gain: np.ndarray) -> np.ndarray:
     return np.clip(np.floor(img * gain + 0.5), 0, 255).astype(np.uint8)
+
+
+def srgb_to_linear(v: np.ndarray) -> np.ndarray:
+    return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+
+
+def linear_to_srgb(v: np.ndarray) -> np.ndarray:
+    return np.where(v <= 0.0031308, v * 12.92, 1.055 * v ** (1 / 2.4) - 0.055)
+
+
+def adjust_exposure(img: np.ndarray, stops: float) -> np.ndarray:
+    if stops == 0:
+        return img
+    levels = np.arange(256) / 255
+    lut = linear_to_srgb(np.clip(srgb_to_linear(levels) * 2.0 ** stops, 0, 1))
+    return np.round(lut * 255).astype(np.uint8)[img]
