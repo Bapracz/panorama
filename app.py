@@ -1,3 +1,4 @@
+import os
 from dataclasses import replace
 
 import numpy as np
@@ -6,47 +7,56 @@ import streamlit as st
 from panorama import evaluation, exposure, loading, pipeline, viz
 from panorama.pipeline import BlendSettings, MatchSettings
 
+REPO_URL = "https://github.com/Bapracz/panorama"
 
-@st.cache_data
+
+@st.cache_data(max_entries=50, ttl="1h")
 def load_image(data: bytes, max_side: int) -> tuple[np.ndarray, float]:
     return loading.resize_image(loading.decode_image(data), max_side=max_side)
 
 
-@st.cache_data
+@st.cache_data(max_entries=200, ttl="1h")
 def detect(img: np.ndarray, method: str) -> pipeline.Features:
     return pipeline.detect(img, method)
 
 
-@st.cache_data
+@st.cache_data(max_entries=500, ttl="1h")
 def match(img1: np.ndarray, img2: np.ndarray, settings: MatchSettings) -> pipeline.PairMatch:
     return pipeline.match(detect(img1, settings.features), detect(img2, settings.features), settings)
 
 
-@st.cache_data
+@st.cache_data(max_entries=20, ttl="1h")
 def estimate_exposure(images, homographies, size, settings: BlendSettings) -> pipeline.Exposure:
     return pipeline.estimate_exposure(images, homographies, size, settings)
 
 
-@st.cache_data
+@st.cache_data(max_entries=10, ttl="1h")
 def compose(images, homographies, gains, size, settings: BlendSettings) -> pipeline.Composite:
     return pipeline.compose(images, homographies, gains, size, settings)
 
 
-@st.cache_data
+@st.cache_data(max_entries=2, ttl="1h")
 def render_full_resolution(sources: list[bytes], homographies, gains, size,
                            settings: BlendSettings) -> pipeline.Composite:
     images = [loading.decode_image(data) for data in sources]
     return pipeline.compose(images, homographies, gains, size, settings)
 
 
-@st.cache_data
+@st.cache_data(max_entries=20, ttl="1h")
 def warp_timings(img: np.ndarray, H: np.ndarray, size: tuple[int, int]) -> dict:
     return evaluation.warp_timings(img, H, size)
 
 
-@st.cache_data
+@st.cache_data(max_entries=5, ttl="1h")
 def stitch_cv2(images: list[np.ndarray]) -> evaluation.StitchResult:
     return evaluation.stitch_cv2(images)
+
+
+def version_text() -> str:
+    commit = os.environ.get("PANORAMA_VERSION")
+    if not commit:
+        return "Version: dev"
+    return f"Version: [{commit[:7]}]({REPO_URL}/commit/{commit})"
 
 
 def read_sidebar() -> tuple[int, MatchSettings, BlendSettings]:
@@ -67,6 +77,8 @@ def read_sidebar() -> tuple[int, MatchSettings, BlendSettings]:
     sb.subheader("8. Blending")
     mode = sb.radio("Blending", pipeline.BLEND_MODES)
     levels = sb.slider("Pyramid levels", min_value=1, max_value=8, value=5)
+    sb.divider()
+    sb.caption(version_text())
     return (resolution, MatchSettings(method, ratio, cross_check, threshold),
             BlendSettings(use_exposure, gain_prior, mode, levels))
 
