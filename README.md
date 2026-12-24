@@ -1,5 +1,11 @@
-# panorama
+# Panorama
 Stitches overlapping photos into a seamless panorama using SIFT or Harris corner detector. A Streamlit app walks through every step of the pipeline and shows the result and a visualization at each stage.
+
+
+# Example run
+Panorama made from `boat1.jpg`–`boat6.jpg` from the [OpenCV test data](https://github.com/opencv/opencv_extra/tree/4.x/testdata/stitching) (full-resolution download, 10703×3738 px):
+<img width="10703" height="3738" alt="panorama" src="https://github.com/user-attachments/assets/cbd72b11-9a45-48bf-96e1-3d9082acfb15" />
+
 
 
 ## Install
