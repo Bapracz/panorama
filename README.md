@@ -1,4 +1,6 @@
 # panorama
+Stitches overlapping photos into a seamless panorama using SIFT or Harris corner detector. A Streamlit app walks through every step of the pipeline and shows the result and a visualization at each stage.
+
 
 ## Install
 
