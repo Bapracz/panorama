@@ -1,0 +1,20 @@
+services:
+  panorama:
+    image: ghcr.io/bapracz/panorama:latest
+    build: .
+    container_name: panorama
+    restart: unless-stopped
+    environment:
+      PANORAMA_MAX_CANVAS_PIXELS: ${PANORAMA_MAX_CANVAS_PIXELS:-40000000}
+    ports:
+      - "${PANORAMA_BIND:-0.0.0.0}:${PANORAMA_PORT:-8501}:8501"
+    mem_limit: ${PANORAMA_MEMORY:-8g}
+    cpus: ${PANORAMA_CPUS:-2}
+    pids_limit: 256
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

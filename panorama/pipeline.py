@@ -1,3 +1,4 @@
+import os
 import time
 from dataclasses import dataclass
 
@@ -5,7 +6,7 @@ import numpy as np
 
 from panorama import blending, exposure, features, harris, homography, layout, matching, seams, warping
 
-MAX_CANVAS_PIXELS = 40_000_000
+MAX_CANVAS_PIXELS = int(os.environ.get("PANORAMA_MAX_CANVAS_PIXELS", 40_000_000))
 STATS_PIXELS = 1_000_000
 FEATURE_METHODS = ("SIFT", "Harris")
 BLEND_MODES = ("Seam + Laplacian", "Seam only", "Feather")

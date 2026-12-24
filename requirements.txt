@@ -64,7 +64,7 @@ numpy==2.5.4
     #   imageio
     #   matplotlib
     #   numba
-    #   opencv-python
+    #   opencv-python-headless
     #   pandas
     #   panorama
     #   pydeck
@@ -72,7 +72,7 @@ numpy==2.5.4
     #   scipy
     #   streamlit
     #   tifffile
-opencv-python==5.0.0.93
+opencv-python-headless==5.1.0.95
     # via panorama
 packaging==26.3
     # via
