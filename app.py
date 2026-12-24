@@ -33,6 +33,13 @@ def compose(images, homographies, gains, size, settings: BlendSettings) -> pipel
 
 
 @st.cache_data
+def render_full_resolution(sources: list[bytes], homographies, gains, size,
+                           settings: BlendSettings) -> pipeline.Composite:
+    images = [loading.decode_image(data) for data in sources]
+    return pipeline.compose(images, homographies, gains, size, settings)
+
+
+@st.cache_data
 def warp_timings(img: np.ndarray, H: np.ndarray, size: tuple[int, int]) -> dict:
     return evaluation.warp_timings(img, H, size)
 
@@ -64,12 +71,12 @@ def read_sidebar() -> tuple[int, MatchSettings, BlendSettings]:
             BlendSettings(use_exposure, gain_prior, mode, levels))
 
 
-def load_uploads(resolution: int) -> tuple[list[np.ndarray], list[float], list[str]]:
+def load_uploads(resolution: int) -> tuple[list[np.ndarray], list[float], list[str], list[bytes]]:
     uploaded = st.file_uploader("Upload images", accept_multiple_files=True, type=["jpg", "jpeg", "png"])
     if len(uploaded) < 2:
         st.warning("Please upload at least 2 images.")
         st.stop()
-    images, scales, names = [], [], []
+    images, scales, names, sources = [], [], [], []
     for file in uploaded:
         try:
             img, scale = load_image(file.getvalue(), resolution)
@@ -79,10 +86,11 @@ def load_uploads(resolution: int) -> tuple[list[np.ndarray], list[float], list[s
         images.append(img)
         scales.append(scale)
         names.append(file.name)
+        sources.append(file.getvalue())
     if len(images) < 2:
         st.warning("Need at least 2 readable images.")
         st.stop()
-    return images, scales, names
+    return images, scales, names, sources
 
 
 def show_images(images: list[np.ndarray], scales: list[float], names: list[str]) -> None:
@@ -217,7 +225,7 @@ def show_exposure(labels: list[str], plan: pipeline.Plan, exp: pipeline.Exposure
 
 
 def show_blending(labels: list[str], plan: pipeline.Plan, canvas: pipeline.Canvas, comp: pipeline.Composite,
-                  settings: BlendSettings) -> None:
+                  settings: BlendSettings) -> float:
     stops = st.slider("Exposure (stops)", min_value=-2.0, max_value=2.0, value=0.0, step=0.1,
                       help="Brightens or darkens the finished panorama. +1 stop doubles the light, −1 halves it.")
     st.image(exposure.adjust_exposure(comp.image, stops), channels="BGR",
@@ -228,6 +236,7 @@ def show_blending(labels: list[str], plan: pipeline.Plan, canvas: pipeline.Canva
             c1, c2 = st.columns(2)
             c1.image(viz.color_labels(comp.seam_map), caption="Which image each pixel comes from")
             c2.image(viz.draw_seams(comp.image, comp.seam_map), channels="BGR", caption="Seams in red")
+    return stops
 
 
 def summary_row(name: str, image: np.ndarray | None, seconds: float, used: list[str], total: int) -> dict:
@@ -256,7 +265,7 @@ def show_stitcher_comparison(images: list[np.ndarray], labels: list[str], plan: 
 
 
 resolution, match_settings, blend_settings = read_sidebar()
-images, scales, names = load_uploads(resolution)
+images, scales, names, sources = load_uploads(resolution)
 labels = [f"{i}: {name}" for i, name in enumerate(names)]
 
 st.header("1. Images")
@@ -287,8 +296,19 @@ show_exposure(labels, plan, exp)
 
 st.header("8. Blending")
 comp = compose(used_images, canvas.homographies, exp.gains, canvas.size, blend_settings)
-show_blending(labels, plan, canvas, comp, blend_settings)
+stops = show_blending(labels, plan, canvas, comp, blend_settings)
 
 st.header("9. Comparison with cv2.Stitcher")
 if st.checkbox("Run cv2.Stitcher on the same images"):
     show_stitcher_comparison(images, labels, plan, comp, pipeline.total_seconds(feats, pairs, exp, comp))
+
+st.header("10. Download")
+if st.checkbox("Render at full resolution"):
+    full = pipeline.full_resolution_canvas(canvas, [scales[i] for i in plan.used], scales[plan.reference])
+    with st.spinner(f"Rendering {full.size[0]}×{full.size[1]} panorama..."):
+        result = render_full_resolution([sources[i] for i in plan.used], full.homographies, exp.gains,
+                                        full.size, blend_settings)
+    st.download_button("Download panorama", loading.encode_jpeg(exposure.adjust_exposure(result.image, stops)),
+                       file_name="panorama.jpg", mime="image/jpeg", on_click="ignore")
+    st.caption(f"{full.size[0]}×{full.size[1]}, {blend_settings.mode.lower()} in {result.seconds:.1f} s, "
+               f"exposure {stops:+.1f} stops. Uses the layout and gains from the working resolution.")

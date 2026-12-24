@@ -18,3 +18,10 @@ def resize_image(img: np.ndarray, max_side: int = 1000) -> tuple[np.ndarray, flo
         new_w = int(w * scale)
         img = cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_AREA)
     return img, scale
+
+
+def encode_jpeg(img: np.ndarray, quality: int = 95) -> bytes:
+    ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, quality])
+    if not ok:
+        raise ValueError("Could not encode image")
+    return buf.tobytes()

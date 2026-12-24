@@ -147,6 +147,14 @@ def place_on_canvas(plan: Plan, shapes: list[tuple[int, ...]]) -> Canvas:
     return Canvas([T @ plan.to_ref[i] for i in plan.used], size)
 
 
+def full_resolution_canvas(canvas: Canvas, scales: list[float], reference_scale: float) -> Canvas:
+    w, h = canvas.size
+    f = min(1 / reference_scale, np.sqrt(MAX_CANVAS_PIXELS / (w * h)))
+    F = np.diag([f, f, 1.0])
+    return Canvas([F @ H @ np.diag([s, s, 1.0]) for H, s in zip(canvas.homographies, scales)],
+                  (int(np.ceil(w * f)), int(np.ceil(h * f))))
+
+
 def estimate_exposure(images: list[np.ndarray], homographies: list[np.ndarray], size: tuple[int, int],
                       settings: BlendSettings) -> Exposure:
     t0 = time.perf_counter()
